@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>在线提词器</title>
+<style>
+:root{
+  --bg:#0f1115;--panel:#171a21;--panel2:#1e222b;--line:#2a2f3a;
+  --text:#e6e9ef;--muted:#8b93a3;--accent:#4f9dff;--accent2:#2d7be0;--danger:#ff5d5d;--focus:#ffd24a;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;display:flex;flex-direction:column;overflow:hidden;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+button{font:inherit;color:inherit;cursor:pointer}
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+.brand{font-weight:700;font-size:16px;margin-right:6px;letter-spacing:1px}
+.btn{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font-size:14px;transition:.15s;white-space:nowrap}
+.btn:hover{border-color:var(--accent)}
+.btn:active{transform:scale(.97)}
+.btn.primary{background:var(--accent2);border-color:var(--accent2);color:#fff}
+.btn.primary:hover{background:var(--accent)}
+.btn.danger:hover{border-color:var(--danger);color:var(--danger)}
+.btn.on{background:var(--accent2);border-color:var(--accent2);color:#fff}
+.spacer{flex:1}
+.ctrl{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+.ctrl input[type=range]{width:110px;accent-color:var(--accent)}
+.ctrl b{color:var(--text);min-width:32px;display:inline-block;text-align:right;font-weight:600}
+.main{flex:1;display:flex;min-height:0}
+.editor{width:340px;max-width:40%;display:flex;flex-direction:column;background:var(--panel);border-right:1px solid var(--line);padding:12px;gap:10px}
+.editor h2{margin:0;font-size:14px;color:var(--muted);font-weight:600}
+textarea{flex:1;min-height:0;resize:none;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:12px;font:inherit;font-size:15px;line-height:1.7;outline:none}
+textarea:focus{border-color:var(--accent)}
+.meta{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row .btn{flex:1}
+.stage{flex:1;position:relative;min-width:0;display:flex;flex-direction:column}
+.progress{height:22px;background:var(--panel);border-bottom:1px solid var(--line);position:relative;flex:none}
+.progress .bar{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,var(--accent2),var(--accent));opacity:.55}
+.progress .pct{position:relative;text-align:center;font-size:12px;line-height:22px;color:var(--text)}
+.viewport{flex:1;position:relative;overflow:hidden;background:#0a0c10;cursor:pointer}
+.viewport.mirror .content{transform:scaleX(-1)}
+.content{position:absolute;left:0;right:0;top:0;padding:0 8%;text-align:center;font-weight:600;line-height:1.6;will-change:transform;white-space:pre-wrap;word-break:break-word;user-select:none}
+.content .ln{opacity:.38;transition:opacity .15s,color .15s}
+.content .ln.act{opacity:1;color:var(--focus)}
+.focusline{position:absolute;left:0;right:0;top:40%;height:0;border-top:2px solid rgba(255,210,74,.7);pointer-events:none;z-index:2}
+.focusline::before,.focusline::after{content:"";position:absolute;top:-9px;border:8px solid transparent}
+.focusline::before{left:6px;border-left-color:var(--focus)}
+.focusline::after{right:6px;border-right-color:var(--focus);border-left-color:transparent}
+.shade{position:absolute;left:0;right:0;height:30%;pointer-events:none;z-index:1}
+.shade.t{top:0;background:linear-gradient(#0a0c10,transparent)}
+.shade.b{bottom:0;background:linear-gradient(transparent,#0a0c10)}
+.hint{position:absolute;left:0;right:0;bottom:14px;text-align:center;color:var(--muted);font-size:12px;z-index:3;pointer-events:none}
+.toggle-editor{display:none}
+@media (max-width:760px){
+  .main{flex-direction:column}
+  .editor{width:100%;max-width:none;border-right:0;border-bottom:1px solid var(--line);height:46%;flex:none}
+  body.running .editor{display:none}
+  .ctrl input[type=range]{width:80px}
+  .brand{display:none}
+  .toggle-editor{display:inline-block}
+}
+@media (max-width:760px){body.hide-editor .editor{display:none}}
+</style>
+</head>
+<body>
+<div class="toolbar">
+  <span class="brand">提词器</span>
+  <button class="btn primary" id="btnPlay">开始</button>
+  <button class="btn" id="btnRestart">重新开始</button>
+  <button class="btn" id="btnMirror">镜像翻转</button>
+  <button class="btn toggle-editor" id="btnToggle">稿件</button>
+  <span class="spacer"></span>
+  <label class="ctrl">速度 <input type="range" id="speed" min="10" max="300" step="5"><b id="speedV"></b></label>
+  <label class="ctrl">字号 <input type="range" id="size" min="20" max="120" step="2"><b id="sizeV"></b></label>
+</div>
+<div class="main">
+  <div class="editor">
+    <h2>稿件内容</h2>
+    <textarea id="text" placeholder="在此粘贴或输入你的稿件……"></textarea>
+    <div class="meta"><span id="count">0 字</span><span id="est">预计 0 秒</span></div>
+    <div class="row">
+      <button class="btn" id="btnSample">示例稿</button>
+      <button class="btn danger" id="btnClear">清空</button>
+      <button class="btn primary" id="btnStart">开始提词</button>
+    </div>
+  </div>
+  <div class="stage">
+    <div class="progress"><div class="bar" id="bar"></div><div class="pct" id="pct">0%</div></div>
+    <div class="viewport" id="vp">
+      <div class="shade t"></div><div class="shade b"></div>
+      <div class="focusline"></div>
+      <div class="content" id="content"></div>
+      <div class="hint">点击画面开始/暂停 · 滚轮或拖动可手动定位 · 空格键开始/暂停</div>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  var KEY="teleprompter_v1";
+  var SAMPLE="大家好，欢迎来到今天的分享。\n\n提词器可以帮助你在镜头前保持自然流畅的表达，不再担心忘词。\n\n使用方法很简单：\n第一步，把稿件粘贴到左侧的输入框里；\n第二步，根据你的语速调整滚动速度；\n第三步，根据你与屏幕的距离调整字号；\n最后点击“开始提词”，文字就会匀速向上滚动。\n\n画面中间的黄色横线就是聚焦线，当前正在朗读的那一行会被高亮显示，视线只需要停留在这条线附近即可。\n\n如果你使用的是真正的提词器设备，可以点击“镜像翻转”，让文字在反光玻璃上正确显示。\n\n你的稿件和设置会自动保存在浏览器中，下次打开依然可以继续使用。\n\n祝你录制顺利，表达精彩！谢谢大家。";
+  var st={text:"",speed:60,size:48,mirror:false};
+  try{var s=JSON.parse(localStorage.getItem(KEY)||"null");if(s)for(var k in st)if(k in s)st[k]=s[k];}catch(e){}
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}}
+  var ta=$("text"),vp=$("vp"),content=$("content"),bar=$("bar"),pct=$("pct");
+  var running=false,pos=0,last=0,raf=0,lines=[],actIdx=-1,maxPos=0;
+  ta.value=st.text;
+  $("speed").value=st.speed;$("size").value=st.size;
+  vp.classList.toggle("mirror",st.mirror);
+  $("btnMirror").classList.toggle("on",st.mirror);
+  function focusY(){return vp.clientHeight*0.4}
+  function updateLabels(){
+    $("speedV").textContent=st.speed;
+    $("sizeV").textContent=st.size;
+  }
+  function updateCount(){
+    var n=ta.value.replace(/\s/g,"").length;
+    $("count").textContent=n+" 字";
+    var secs=st.speed>0?Math.round(contentHeightEst()/st.speed):0;
+    $("est").textContent="预计 "+fmt(secs);
+  }
+  function contentHeightEst(){return content.offsetHeight||0}
+  function fmt(s){var m=Math.floor(s/60),r=s%60;return m>0?m+" 分 "+r+" 秒":r+" 秒"}
+  function render(){
+    content.style.fontSize=st.size+"px";
+    content.innerHTML="";
+    lines=[];
+    var raw=ta.value;
+    var parts=raw.length?raw.split("\n"):[];
+    var frag=document.createDocumentFragment();
+    parts.forEach(function(t){
+      var d=document.createElement("div");
+      d.className="ln";
+      d.textContent=t.length?t:" ";
+      frag.appendChild(d);lines.push(d);
+    });
+    content.appendChild(frag);
+    layout();
+  }
+  function layout(){
+    var fy=focusY();
+    content.style.paddingTop=fy+"px";
+    content.style.paddingBottom=(vp.clientHeight-fy)+"px";
+    maxPos=Math.max(0,content.offsetHeight-vp.clientHeight);
+    if(pos>maxPos)pos=maxPos;
+    apply();updateCount();
+  }
+  function apply(){
+    content.style.transform="translate3d(0,"+(-pos)+"px,0)";
+    var p=maxPos>0?Math.min(100,Math.max(0,pos/maxPos*100)):(lines.length?0:0);
+    bar.style.width=p+"%";
+    pct.textContent=Math.round(p)+"%";
+    var fy=pos+focusY(),idx=-1;
+    for(var i=0;i<lines.length;i++){
+      var l=lines[i],top=l.offsetTop,bot=top+l.offsetHeight;
+      if(fy>=top&&fy<bot){idx=i;break}
+      if(top>fy)break;
+      idx=i;
+    }
+    if(idx!==actIdx){
+      if(actIdx>=0&&lines[actIdx])lines[actIdx].classList.remove("act");
+      if(idx>=0&&lines[idx])lines[idx].classList.add("act");
+      actIdx=idx;
+    }
+  }
+  function tick(t){
+    if(!running)return;
+    var dt=(t-last)/1000;last=t;
+    if(dt>0.1)dt=0.016;
+    pos+=st.speed*dt;
+    if(pos>=maxPos){pos=maxPos;apply();setRunning(false);return}
+    apply();
+    raf=requestAnimationFrame(tick);
+  }
+  function setRunning(v){
+    running=v;
+    $("btnPlay").textContent=v?"暂停":"开始";
+    $("btnPlay").classList.toggle("primary",!v);
+    $("btnPlay").classList.toggle("on",v);
+    document.body.classList.toggle("running",v);
+    cancelAnimationFrame(raf);
+    if(v){
+      if(pos>=maxPos&&maxPos>0)pos=0;
+      last=performance.now();raf=requestAnimationFrame(tick);
+    }
+    setTimeout(layout,50);
+  }
+  function toggle(){
+    if(!ta.value.trim()){ta.focus();return}
+    setRunning(!running);
+  }
+  function restart(){pos=0;apply();if(running){last=performance.now()}}
+  $("btnPlay").onclick=toggle;
+  $("btnRestart").onclick=restart;
+  $("btnMirror").onclick=function(){
+    st.mirror=!st.mirror;
+    vp.classList.toggle("mirror",st.mirror);
+    this.classList.toggle("on",st.mirror);save();
+  };
+  $("btnStart").onclick=function(){
+    if(!ta.value.trim()){ta.focus();return}
+    document.body.classList.remove("hide-editor");
+    pos=0;render();setRunning(true);
+  };
+  $("btnSample").onclick=function(){
+    if(ta.value.trim()&&!confirm("将用示例稿替换当前内容，是否继续？"))return;
+    ta.value=SAMPLE;onText();
+  };
+  $("btnClear").onclick=function(){
+    if(ta.value&&!confirm("确定要清空稿件吗？"))return;
+    ta.value="";onText();
+  };
+  $("btnToggle").onclick=function(){
+    document.body.classList.toggle("hide-editor");
+    setTimeout(layout,50);
+  };
+  function onText(){
+    st.text=ta.value;save();
+    setRunning(false);pos=0;render();
+  }
+  ta.addEventListener("input",function(){
+    st.text=ta.value;save();
+    var was=running;if(was)setRunning(false);
+    render();
+  });
+  $("speed").oninput=function(){st.speed=+this.value;updateLabels();save();updateCount()};
+  $("size").oninput=function(){
+    st.size=+this.value;updateLabels();save();
+    var ratio=maxPos>0?pos/maxPos:0;
+    content.style.fontSize=st.size+"px";layout();
+    pos=ratio*maxPos;apply();
+  };
+  vp.addEventListener("click",function(e){if(!dragMoved)toggle()});
+  vp.addEventListener("wheel",function(e){
+    e.preventDefault();
+    pos=Math.min(maxPos,Math.max(0,pos+e.deltaY));apply();
+  },{passive:false});
+  var dragging=false,dragMoved=false,sy=0,sp=0;
+  vp.addEventListener("pointerdown",function(e){dragging=true;dragMoved=false;sy=e.clientY;sp=pos});
+  window.addEventListener("pointermove",function(e){
+    if(!dragging)return;
+    var dy=e.clientY-sy;
+    if(Math.abs(dy)>6)dragMoved=true;
+    if(dragMoved){pos=Math.min(maxPos,Math.max(0,sp-dy));apply()}
+  });
+  window.addEventListener("pointerup",function(){
+    dragging=false;setTimeout(function(){dragMoved=false},0);
+  });
+  document.addEventListener("keydown",function(e){
+    var tag=(document.activeElement||{}).tagName;
+    if(tag==="TEXTAREA"||tag==="INPUT")return;
+    if(e.code==="Space"){e.preventDefault();toggle()}
+    else if(e.key==="r"||e.key==="R")restart();
+    else if(e.key==="m"||e.key==="M")$("btnMirror").click();
+    else if(e.key==="ArrowUp"){st.speed=Math.min(300,st.speed+5);$("speed").value=st.speed;updateLabels();save()}
+    else if(e.key==="ArrowDown"){st.speed=Math.max(10,st.speed-5);$("speed").value=st.speed;updateLabels();save()}
+  });
+  window.addEventListener("resize",layout);
+  document.addEventListener("visibilitychange",function(){if(document.hidden&&running)setRunning(false)});
+  updateLabels();render();
+})();
+</script>
+</body>
+</html>
